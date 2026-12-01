@@ -1,0 +1,72 @@
+name: Build Android APK
+
+on:
+  push:
+    branches: [ main ]
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          java-version: '17'
+          distribution: 'temurin'
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Sync Capacitor Android
+        run: npx cap sync android
+
+      - name: Write Capacitor config
+        run: |
+          mkdir -p android/app/src/main/assets
+          cat > android/app/src/main/assets/capacitor.config.json << 'EOF'
+          {
+            "server": {
+              "url": "https://livestock.freshstock.workers.dev",
+              "cleartext": false
+            },
+            "appId": "com.example.inventoryapp",
+            "appName": "LiveStock",
+            "webDir": "www",
+            "loggedIn": false,
+            "pluginConstants": {}
+          }
+          EOF
+
+      - name: Build debug APK
+        run: |
+          cd android
+          chmod +x gradlew
+          ./gradlew assembleDebug
+
+      - name: Upload APK as release asset
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v${{ github.run_number }}
+          name: Release v${{ github.run_number }}
+          body: |
+            Automatic build from ${{ github.sha }}
+          files: android/app/build/outputs/apk/debug/app-debug.apk
+          fail_on_missing_files: false
+
+      - name: Upload APK as artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: inventory-app-debug.apk
+          path: android/app/build/outputs/apk/debug/app-debug.apk
